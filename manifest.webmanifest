@@ -1,0 +1,17 @@
+{
+  "name": "S3-Frame · Bluetooth Фоторамка",
+  "short_name": "S3-Frame",
+  "description": "Загрузка и настройка фото для автономной фоторамки ESP32-S3 по Bluetooth",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#0f1117",
+  "theme_color": "#181b24",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

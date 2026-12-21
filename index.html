@@ -1,0 +1,931 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#181b24" />
+  <title>S3-Frame · Bluetooth Фоторамка</title>
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="icon" href="icon.svg" type="image/svg+xml" />
+  <style>
+    :root {
+      --bg: #0f1117;
+      --card: #181b24;
+      --border: #2a3040;
+      --text: #e8ecf4;
+      --muted: #8b95ab;
+      --accent: #4f8cff;
+      --accent-hover: #6ba0ff;
+      --ok: #2ecc71;
+      --err: #ff5c5c;
+      --warn: #f5a623;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      display: flex;
+      justify-content: center;
+      padding: 18px 14px 32px;
+    }
+    .app {
+      width: 100%;
+      max-width: 860px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 14px 18px;
+    }
+    .title h1 { margin: 0; font-size: 1.15rem; font-weight: 650; }
+    .status-line {
+      font-size: 0.85rem;
+      color: var(--muted);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-top: 4px;
+    }
+    .dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: var(--muted);
+      display: inline-block;
+    }
+    .dot.ok { background: var(--ok); box-shadow: 0 0 8px var(--ok); }
+    .dot.err { background: var(--err); }
+    .dot.busy { background: var(--warn); }
+
+    button {
+      border: 0;
+      border-radius: 10px;
+      padding: 9px 14px;
+      font-size: 0.88rem;
+      font-weight: 600;
+      cursor: pointer;
+      background: var(--accent);
+      color: #fff;
+      transition: background 0.15s, opacity 0.15s;
+    }
+    button:hover:not(:disabled) { background: var(--accent-hover); }
+    button:disabled { opacity: 0.42; cursor: not-allowed; }
+    button.secondary {
+      background: #252a38;
+      color: var(--text);
+      border: 1px solid var(--border);
+    }
+    button.secondary:hover:not(:disabled) { background: #2f3648; }
+    button.danger { background: #c0392b; }
+    button.danger:hover:not(:disabled) { background: #d64535; }
+    button.sm { padding: 5px 10px; font-size: 0.8rem; border-radius: 8px; }
+
+    .grid {
+      display: grid;
+      grid-template-columns: 1fr 270px;
+      gap: 14px;
+    }
+    @media (max-width: 720px) {
+      .grid { grid-template-columns: 1fr; }
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .card h2 {
+      margin: 0;
+      font-size: 0.98rem;
+      font-weight: 600;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .dropzone {
+      border: 2px dashed var(--border);
+      border-radius: 12px;
+      padding: 20px 14px;
+      text-align: center;
+      color: var(--muted);
+      cursor: pointer;
+      transition: border-color 0.15s, background 0.15s;
+    }
+    .dropzone.drag {
+      border-color: var(--accent);
+      background: rgba(79, 140, 255, 0.08);
+      color: var(--text);
+    }
+    .dropzone input { display: none; }
+
+    .controls {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+    }
+    .slider-row {
+      display: grid;
+      grid-template-columns: 92px 1fr 42px;
+      align-items: center;
+      gap: 8px;
+      font-size: 0.83rem;
+      color: var(--muted);
+    }
+    .slider-row input[type="range"] { width: 100%; accent-color: var(--accent); }
+    .slider-row span.val { text-align: right; color: var(--text); font-variant-numeric: tabular-nums; }
+
+    label.field {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 0.84rem;
+      color: var(--muted);
+    }
+    select, input[type="number"] {
+      background: #10131a;
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 6px 8px;
+      font-size: 0.86rem;
+    }
+    input[type="number"] { width: 74px; }
+
+    .editor-box {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+    }
+    canvas {
+      background: #000;
+      border: 2px solid var(--border);
+      border-radius: 10px;
+      width: 192px;
+      height: 240px;
+      touch-action: none;
+      cursor: grab;
+    }
+    canvas:active { cursor: grabbing; }
+    .hint { font-size: 0.78rem; color: var(--muted); text-align: center; }
+
+    .progress-wrap {
+      width: 100%;
+      height: 8px;
+      background: #10131a;
+      border-radius: 999px;
+      overflow: hidden;
+      border: 1px solid var(--border);
+    }
+    .progress-bar {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, var(--accent), var(--ok));
+      transition: width 0.08s linear;
+    }
+    .thumbs {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      max-height: 120px;
+      overflow-y: auto;
+    }
+    .thumb {
+      width: 50px;
+      height: 62px;
+      border-radius: 6px;
+      overflow: hidden;
+      border: 2px solid transparent;
+      cursor: pointer;
+      background: #000;
+      flex-shrink: 0;
+    }
+    .thumb.active { border-color: var(--accent); }
+    .thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+
+    .frame-list {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      max-height: 210px;
+      overflow-y: auto;
+    }
+    .frame-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      background: #10131a;
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      padding: 7px 10px;
+      font-size: 0.84rem;
+    }
+    .frame-item .name {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .log {
+      background: #0c0e13;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 12px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.78rem;
+      color: var(--muted);
+      max-height: 120px;
+      overflow-y: auto;
+      white-space: pre-wrap;
+    }
+    .warn-banner {
+      display: none;
+      background: rgba(245, 166, 35, 0.12);
+      border: 1px solid var(--warn);
+      color: #ffd48a;
+      border-radius: 12px;
+      padding: 12px 16px;
+      font-size: 0.86rem;
+      line-height: 1.45;
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <div id="btWarn" class="warn-banner">
+      Web Bluetooth недоступен. Откройте приложение в <b>Chrome / Edge</b> через <code>http://localhost</code> или по <b>HTTPS</b>.
+    </div>
+
+    <header>
+      <div class="title">
+        <h1>S3-Frame · Bluetooth Фоторамка</h1>
+        <div class="status-line">
+          <span id="dot" class="dot"></span>
+          <span id="statusText">Не подключено</span>
+        </div>
+      </div>
+      <div class="controls">
+        <button id="installBtn" class="secondary" style="display:none">Установить PWA</button>
+        <button id="connectBtn">Подключиться</button>
+        <button id="disconnectBtn" class="secondary" disabled>Отключить</button>
+      </div>
+    </header>
+
+    <div class="grid">
+      <div class="card">
+        <h2>
+          <span>1. Подготовка фото</span>
+          <span id="queueCount" style="font-size:0.8rem; color:var(--muted);">0 выбрано</span>
+        </h2>
+
+        <label id="dropzone" class="dropzone">
+          <input id="fileInput" type="file" accept="image/*" multiple />
+          <div><b>Выберите фото</b> или перетащите сюда</div>
+          <div style="font-size: 0.8rem; margin-top: 4px;">JPG, PNG, WebP, BMP — можно сразу несколько</div>
+        </label>
+
+        <div id="thumbs" class="thumbs"></div>
+
+        <div class="slider-row">
+          <span>Масштаб</span>
+          <input id="zoomRange" type="range" min="0.5" max="4" step="0.05" value="1" />
+          <span id="zoomVal" class="val">1.0×</span>
+        </div>
+        <div class="slider-row">
+          <span>Яркость</span>
+          <input id="brightRange" type="range" min="50" max="170" step="2" value="100" />
+          <span id="brightVal" class="val">100%</span>
+        </div>
+        <div class="slider-row">
+          <span>Контраст</span>
+          <input id="contrastRange" type="range" min="50" max="180" step="2" value="100" />
+          <span id="contrastVal" class="val">100%</span>
+        </div>
+
+        <div class="controls">
+          <button id="rotateBtn" class="secondary sm" disabled>Повернуть 90°</button>
+          <button id="fitCoverBtn" class="secondary sm" disabled>Заполнить</button>
+          <button id="fitContainBtn" class="secondary sm" disabled>Вписать</button>
+          <button id="resetEditBtn" class="secondary sm" disabled>Сброс</button>
+        </div>
+
+        <div class="controls">
+          <button id="saveOneBtn" disabled>Сохранить в рамку</button>
+          <button id="saveAllBtn" class="secondary" disabled>Загрузить все</button>
+          <button id="previewOnlyBtn" class="secondary sm" disabled>Только показать</button>
+        </div>
+
+        <div class="progress-wrap">
+          <div id="progressBar" class="progress-bar"></div>
+        </div>
+      </div>
+
+      <div class="card editor-box">
+        <div style="font-size: 0.86rem; color: var(--muted);">
+          Кадр (<span id="dimLabel">128×160</span>)
+        </div>
+        <canvas id="previewCanvas" width="128" height="160"></canvas>
+        <div class="hint">Двигайте фото пальцем/мышкой, колесо — зум</div>
+        <div id="transferInfo" style="font-size: 0.8rem; color: var(--muted); text-align: center;">
+          Нет выбранного фото
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>
+        <span>2. Память и слайд-шоу на S3</span>
+        <span id="flashInfo" style="font-size:0.8rem; color:var(--muted);">—</span>
+      </h2>
+
+      <div class="controls">
+        <label class="field">
+          Интервал (сек):
+          <input id="intervalInput" type="number" min="1" max="86400" value="10" />
+        </label>
+        <label class="field">
+          <input id="shuffleCheck" type="checkbox" />
+          Случайный порядок
+        </label>
+        <button id="applyCfgBtn" class="secondary sm" disabled>Сохранить настройки</button>
+        <button id="refreshListBtn" class="secondary sm" disabled>Обновить список</button>
+        <button id="clearAllBtn" class="danger sm" disabled>Очистить память</button>
+      </div>
+
+      <div id="frameList" class="frame-list">
+        <div style="font-size:0.84rem; color:var(--muted);">Подключитесь к S3-Frame, чтобы увидеть сохранённые фото.</div>
+      </div>
+    </div>
+
+    <div id="log" class="log">Готово. Подключитесь к устройству S3-Frame.</div>
+  </div>
+
+  <script>
+    if ("serviceWorker" in navigator) {
+      navigator.serviceWorker.register("./sw.js").catch(() => {});
+    }
+
+    let deferredPrompt = null;
+    const installBtn = document.getElementById("installBtn");
+    window.addEventListener("beforeinstallprompt", (e) => {
+      e.preventDefault();
+      deferredPrompt = e;
+      installBtn.style.display = "inline-block";
+    });
+    installBtn.onclick = async () => {
+      if (!deferredPrompt) return;
+      deferredPrompt.prompt();
+      await deferredPrompt.userChoice;
+      deferredPrompt = null;
+      installBtn.style.display = "none";
+    };
+
+    const NUS_SERVICE = "6e400001-b5a3-f393-e0a9-e50e24dcca9e";
+    const NUS_RX = "6e400002-b5a3-f393-e0a9-e50e24dcca9e";
+    const NUS_TX = "6e400003-b5a3-f393-e0a9-e50e24dcca9e";
+
+    const $ = (id) => document.getElementById(id);
+    const dot = $("dot");
+    const statusText = $("statusText");
+    const connectBtn = $("connectBtn");
+    const disconnectBtn = $("disconnectBtn");
+    const dropzone = $("dropzone");
+    const fileInput = $("fileInput");
+    const thumbsEl = $("thumbs");
+    const queueCount = $("queueCount");
+    const zoomRange = $("zoomRange");
+    const zoomVal = $("zoomVal");
+    const brightRange = $("brightRange");
+    const brightVal = $("brightVal");
+    const contrastRange = $("contrastRange");
+    const contrastVal = $("contrastVal");
+    const rotateBtn = $("rotateBtn");
+    const fitCoverBtn = $("fitCoverBtn");
+    const fitContainBtn = $("fitContainBtn");
+    const resetEditBtn = $("resetEditBtn");
+    const saveOneBtn = $("saveOneBtn");
+    const saveAllBtn = $("saveAllBtn");
+    const previewOnlyBtn = $("previewOnlyBtn");
+    const progressBar = $("progressBar");
+    const canvas = $("previewCanvas");
+    const ctx = canvas.getContext("2d");
+    const dimLabel = $("dimLabel");
+    const transferInfo = $("transferInfo");
+    const flashInfo = $("flashInfo");
+    const intervalInput = $("intervalInput");
+    const shuffleCheck = $("shuffleCheck");
+    const applyCfgBtn = $("applyCfgBtn");
+    const refreshListBtn = $("refreshListBtn");
+    const clearAllBtn = $("clearAllBtn");
+    const frameListEl = $("frameList");
+    const logEl = $("log");
+
+    let device = null;
+    let rxChar = null;
+    let txChar = null;
+    let screenW = 128;
+    let screenH = 160;
+    let espMtu = 23;
+    let busy = false;
+
+    // Список загружаемых пользователем файлов и параметры редактора для каждого
+    let items = []; // { file, img, panX, panY, zoom, rot, bright, contrast }
+    let selectedIdx = -1;
+
+    // Буфер входящих строк от ESP32
+    let rxTextBuf = "";
+    const lineQueue = [];
+    let lineWaiters = [];
+
+    if (!navigator.bluetooth) {
+      $("btWarn").style.display = "block";
+      connectBtn.disabled = true;
+    }
+
+    function log(msg) {
+      const t = new Date().toLocaleTimeString();
+      logEl.textContent += `\n[${t}] ${msg}`;
+      logEl.scrollTop = logEl.scrollHeight;
+    }
+
+    function setStatus(text, state = "") {
+      statusText.textContent = text;
+      dot.className = "dot" + (state ? " " + state : "");
+    }
+
+    function updateButtons() {
+      const connected = !!(device && device.gatt && device.gatt.connected && rxChar);
+      const hasSel = selectedIdx >= 0;
+      connectBtn.disabled = connected || busy;
+      disconnectBtn.disabled = !connected;
+      rotateBtn.disabled = !hasSel || busy;
+      fitCoverBtn.disabled = !hasSel || busy;
+      fitContainBtn.disabled = !hasSel || busy;
+      resetEditBtn.disabled = !hasSel || busy;
+      saveOneBtn.disabled = !connected || !hasSel || busy;
+      saveAllBtn.disabled = !connected || items.length < 2 || busy;
+      previewOnlyBtn.disabled = !connected || !hasSel || busy;
+      applyCfgBtn.disabled = !connected || busy;
+      refreshListBtn.disabled = !connected || busy;
+      clearAllBtn.disabled = !connected || busy;
+    }
+
+    function onNotify(event) {
+      const chunk = new TextDecoder().decode(event.target.value);
+      rxTextBuf += chunk;
+      while (rxTextBuf.includes("\n")) {
+        const idx = rxTextBuf.indexOf("\n");
+        const line = rxTextBuf.slice(0, idx).trim();
+        rxTextBuf = rxTextBuf.slice(idx + 1);
+        if (lineWaiters.length > 0) {
+          lineWaiters.shift()(line);
+        } else {
+          lineQueue.push(line);
+        }
+      }
+    }
+
+    function readLine(timeoutMs = 15000) {
+      if (lineQueue.length > 0) return Promise.resolve(lineQueue.shift());
+      return new Promise((resolve, reject) => {
+        const timer = setTimeout(() => {
+          const i = lineWaiters.indexOf(wrapped);
+          if (i >= 0) lineWaiters.splice(i, 1);
+          reject(new Error("Таймаут ответа от S3"));
+        }, timeoutMs);
+        function wrapped(line) {
+          clearTimeout(timer);
+          resolve(line);
+        }
+        lineWaiters.push(wrapped);
+      });
+    }
+
+    async function sendCmd(cmd) {
+      const data = new TextEncoder().encode(cmd + "\n");
+      if (rxChar.writeValueWithResponse) {
+        await rxChar.writeValueWithResponse(data);
+      } else {
+        await rxChar.writeValue(data);
+      }
+    }
+
+    async function connect() {
+      try {
+        setStatus("Поиск устройства...", "busy");
+        device = await navigator.bluetooth.requestDevice({
+          filters: [{ services: [NUS_SERVICE] }, { name: "S3-Frame" }],
+          optionalServices: [NUS_SERVICE],
+        });
+        device.addEventListener("gattserverdisconnected", onDisconnected);
+
+        setStatus("Подключение...", "busy");
+        const server = await device.gatt.connect();
+        const service = await server.getPrimaryService(NUS_SERVICE);
+        rxChar = await service.getCharacteristic(NUS_RX);
+        txChar = await service.getCharacteristic(NUS_TX);
+
+        rxTextBuf = "";
+        lineQueue.length = 0;
+        await txChar.startNotifications();
+        txChar.addEventListener("characteristicvaluechanged", onNotify);
+
+        await sendCmd("READY?");
+        const ready = await readLine();
+        const p = ready.split(/\s+/);
+        if (p[0] !== "READY" || p.length < 3) throw new Error("Ответ: " + ready);
+
+        screenW = parseInt(p[1], 10);
+        screenH = parseInt(p[2], 10);
+        espMtu = p[3] ? parseInt(p[3], 10) : 23;
+        if (p[4]) intervalInput.value = parseInt(p[4], 10);
+        if (p[5]) shuffleCheck.checked = parseInt(p[5], 10) === 1;
+        if (p[6]) flashInfo.textContent = `Свободно: ${p[6]} КБ`;
+
+        canvas.width = screenW;
+        canvas.height = screenH;
+        canvas.style.width = screenW > screenH ? "240px" : "192px";
+        canvas.style.height = screenW > screenH ? "192px" : "240px";
+        dimLabel.textContent = `${screenW}×${screenH}`;
+
+        setStatus(`Подключено: ${device.name || "S3-Frame"}`, "ok");
+        log(`Подключено (${screenW}x${screenH}, MTU=${espMtu})`);
+        if (selectedIdx >= 0) renderEditor();
+        try {
+          await refreshFrameList();
+        } catch (listErr) {
+          log("Предупреждение (LIST): " + listErr.message);
+        }
+      } catch (err) {
+        log("Ошибка подключения: " + err.message);
+        setStatus("Ошибка подключения", "err");
+        disconnect();
+      } finally {
+        updateButtons();
+      }
+    }
+
+    function onDisconnected() {
+      rxChar = null;
+      txChar = null;
+      busy = false;
+      setStatus("Отключено");
+      log("BLE соединение закрыто.");
+      updateButtons();
+    }
+
+    function disconnect() {
+      if (device && device.gatt && device.gatt.connected) {
+        device.gatt.disconnect();
+      } else {
+        onDisconnected();
+      }
+    }
+
+    async function refreshFrameList() {
+      if (!rxChar) return;
+      await sendCmd("LIST");
+      const names = [];
+      while (true) {
+        const line = await readLine();
+        if (line === "ENDLIST") break;
+        if (line.startsWith("ITEM ")) names.push(line.slice(5).trim());
+      }
+      renderFrameList(names);
+    }
+
+    function renderFrameList(names) {
+      frameListEl.innerHTML = "";
+      if (!names.length) {
+        frameListEl.innerHTML = '<div style="font-size:0.84rem; color:var(--muted);">В памяти S3 пока нет фото.</div>';
+        return;
+      }
+      names.forEach((name) => {
+        const row = document.createElement("div");
+        row.className = "frame-item";
+        const span = document.createElement("span");
+        span.className = "name";
+        span.textContent = name;
+        const btns = document.createElement("div");
+        btns.className = "controls";
+
+        const showBtn = document.createElement("button");
+        showBtn.className = "secondary sm";
+        showBtn.textContent = "Показать";
+        showBtn.onclick = async () => {
+          await sendCmd("SHOW " + name);
+          const r = await readLine();
+          log(`SHOW ${name}: ${r}`);
+        };
+
+        const delBtn = document.createElement("button");
+        delBtn.className = "danger sm";
+        delBtn.textContent = "✕";
+        delBtn.onclick = async () => {
+          await sendCmd("DEL " + name);
+          const r = await readLine();
+          log(`DEL ${name}: ${r}`);
+          await refreshFrameList();
+        };
+
+        btns.append(showBtn, delBtn);
+        row.append(span, btns);
+        frameListEl.appendChild(row);
+      });
+    }
+
+    // CRC32 (IEEE 802.3)
+    const CRC_TABLE = (() => {
+      const t = new Uint32Array(256);
+      for (let i = 0; i < 256; i++) {
+        let c = i;
+        for (let k = 0; k < 8; k++) c = (c & 1) ? (0xEDB88320 ^ (c >>> 1)) : (c >>> 1);
+        t[i] = c >>> 0;
+      }
+      return t;
+    })();
+
+    function crc32(bytes) {
+      let c = 0xFFFFFFFF;
+      for (let i = 0; i < bytes.length; i++) c = CRC_TABLE[(c ^ bytes[i]) & 0xFF] ^ (c >>> 8);
+      return (c ^ 0xFFFFFFFF) >>> 0;
+    }
+
+    function loadImage(file) {
+      return new Promise((resolve, reject) => {
+        const url = URL.createObjectURL(file);
+        const img = new Image();
+        img.onload = () => { URL.revokeObjectURL(url); resolve(img); };
+        img.onerror = () => { URL.revokeObjectURL(url); reject(new Error("Ошибка чтения фото")); };
+        img.src = url;
+      });
+    }
+
+    function renderEditor() {
+      if (selectedIdx < 0) return;
+      const item = items[selectedIdx];
+      const img = item.img;
+      const rotated = (item.rot % 2) === 1;
+      const rw = rotated ? img.height : img.width;
+      const rh = rotated ? img.width : img.height;
+      const baseScale = Math.max(screenW / rw, screenH / rh);
+      const scale = baseScale * item.zoom;
+
+      ctx.save();
+      ctx.fillStyle = "#000";
+      ctx.fillRect(0, 0, screenW, screenH);
+      ctx.filter = `brightness(${item.bright}%) contrast(${item.contrast}%)`;
+      ctx.translate(screenW / 2 + item.panX, screenH / 2 + item.panY);
+      ctx.rotate((item.rot * Math.PI) / 2);
+      ctx.scale(scale, scale);
+      ctx.drawImage(img, -img.width / 2, -img.height / 2);
+      ctx.restore();
+      ctx.filter = "none";
+
+      zoomRange.value = item.zoom;
+      zoomVal.textContent = item.zoom.toFixed(2) + "×";
+      brightRange.value = item.bright;
+      brightVal.textContent = item.bright + "%";
+      contrastRange.value = item.contrast;
+      contrastVal.textContent = item.contrast + "%";
+      transferInfo.textContent = item.file.name;
+    }
+
+    function canvasToRGB565() {
+      const rgba = ctx.getImageData(0, 0, screenW, screenH).data;
+      const out = new Uint8Array(screenW * screenH * 2);
+      let j = 0;
+      for (let i = 0; i < rgba.length; i += 4) {
+        const c = ((rgba[i] & 0xF8) << 8) | ((rgba[i + 1] & 0xFC) << 3) | (rgba[i + 2] >> 3);
+        out[j++] = c >> 8;
+        out[j++] = c & 0xFF;
+      }
+      return out;
+    }
+
+    function makeSafeName(fileName, idx) {
+      const base = fileName.replace(/\.[^.]+$/, "").replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 14) || "img";
+      const tag = (Date.now() % 100000).toString(36) + idx;
+      return `${base}_${tag}.rgb`;
+    }
+
+    const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+    async function sendItem(idx, saveToFlash) {
+      selectItem(idx);
+      const item = items[idx];
+      const payload = canvasToRGB565();
+      const crcHex = crc32(payload).toString(16).padStart(8, "0");
+      const effChunk = Math.min(200, Math.max(20, espMtu - 3));
+      const cmd = saveToFlash
+        ? `SAVE ${screenW} ${screenH} ${crcHex} ${makeSafeName(item.file.name, idx)}`
+        : `IMG1 ${screenW} ${screenH} ${crcHex}`;
+
+      progressBar.style.width = "0%";
+      for (let attempt = 1; attempt <= 3; attempt++) {
+        await sendCmd(cmd);
+        const go = await readLine();
+        if (go !== "GO") throw new Error("Плата ответила: " + go);
+
+        const t0 = performance.now();
+        for (let offset = 0; offset < payload.length; offset += effChunk) {
+          const slice = payload.subarray(offset, offset + effChunk);
+          if (rxChar.writeValueWithoutResponse) {
+            await rxChar.writeValueWithoutResponse(slice);
+          } else {
+            await rxChar.writeValue(slice);
+          }
+          progressBar.style.width = Math.min(100, Math.round(((offset + slice.length) / payload.length) * 100)) + "%";
+          await sleep(8);
+        }
+
+        const reply = await readLine(20000);
+        if (reply === "OK") {
+          const dt = ((performance.now() - t0) / 1000).toFixed(2);
+          log(`${saveToFlash ? "Сохранено" : "Показано"}: ${item.file.name} (${dt} с)`);
+          transferInfo.textContent = `OK · ${dt} с`;
+          return true;
+        }
+        log(`Повтор ${attempt}/3 (${reply})`);
+      }
+      throw new Error("Ошибка CRC при передаче");
+    }
+
+    async function uploadSelected(saveToFlash, all = false) {
+      busy = true;
+      updateButtons();
+      try {
+        if (all) {
+          for (let i = 0; i < items.length; i++) {
+            await sendItem(i, true);
+          }
+        } else if (selectedIdx >= 0) {
+          await sendItem(selectedIdx, saveToFlash);
+        }
+        if (saveToFlash) await refreshFrameList();
+      } catch (err) {
+        log("Ошибка: " + err.message);
+        transferInfo.textContent = "Ошибка: " + err.message;
+      } finally {
+        busy = false;
+        updateButtons();
+      }
+    }
+
+    async function addFiles(fileList) {
+      const added = Array.from(fileList).filter((f) => f.type.startsWith("image/"));
+      for (const file of added) {
+        const img = await loadImage(file);
+        items.push({ file, img, panX: 0, panY: 0, zoom: 1, rot: 0, bright: 100, contrast: 100 });
+      }
+      queueCount.textContent = `${items.length} выбрано`;
+      renderThumbs();
+      if (selectedIdx < 0 && items.length > 0) selectItem(0);
+      else updateButtons();
+    }
+
+    function renderThumbs() {
+      thumbsEl.innerHTML = "";
+      items.forEach((it, idx) => {
+        const div = document.createElement("div");
+        div.className = "thumb" + (idx === selectedIdx ? " active" : "");
+        const img = document.createElement("img");
+        img.src = URL.createObjectURL(it.file);
+        img.onload = () => URL.revokeObjectURL(img.src);
+        div.appendChild(img);
+        div.onclick = () => selectItem(idx);
+        thumbsEl.appendChild(div);
+      });
+    }
+
+    function selectItem(idx) {
+      selectedIdx = idx;
+      Array.from(thumbsEl.children).forEach((el, i) => el.classList.toggle("active", i === idx));
+      renderEditor();
+      updateButtons();
+    }
+
+    // Интерактивный пан/зум прямо на canvas
+    let dragging = false;
+    let lastX = 0;
+    let lastY = 0;
+    canvas.addEventListener("pointerdown", (e) => {
+      if (selectedIdx < 0) return;
+      dragging = true;
+      lastX = e.clientX;
+      lastY = e.clientY;
+      canvas.setPointerCapture(e.pointerId);
+    });
+    canvas.addEventListener("pointermove", (e) => {
+      if (!dragging || selectedIdx < 0) return;
+      const dx = (e.clientX - lastX) * (screenW / canvas.clientWidth);
+      const dy = (e.clientY - lastY) * (screenH / canvas.clientHeight);
+      lastX = e.clientX;
+      lastY = e.clientY;
+      items[selectedIdx].panX += dx;
+      items[selectedIdx].panY += dy;
+      renderEditor();
+    });
+    canvas.addEventListener("pointerup", () => { dragging = false; });
+    canvas.addEventListener("pointercancel", () => { dragging = false; });
+    canvas.addEventListener("wheel", (e) => {
+      if (selectedIdx < 0) return;
+      e.preventDefault();
+      const it = items[selectedIdx];
+      it.zoom = Math.min(4, Math.max(0.5, it.zoom + (e.deltaY < 0 ? 0.1 : -0.1)));
+      renderEditor();
+    }, { passive: false });
+
+    zoomRange.oninput = () => {
+      if (selectedIdx < 0) return;
+      items[selectedIdx].zoom = parseFloat(zoomRange.value);
+      renderEditor();
+    };
+    brightRange.oninput = () => {
+      if (selectedIdx < 0) return;
+      items[selectedIdx].bright = parseInt(brightRange.value, 10);
+      renderEditor();
+    };
+    contrastRange.oninput = () => {
+      if (selectedIdx < 0) return;
+      items[selectedIdx].contrast = parseInt(contrastRange.value, 10);
+      renderEditor();
+    };
+    rotateBtn.onclick = () => {
+      if (selectedIdx < 0) return;
+      items[selectedIdx].rot = (items[selectedIdx].rot + 1) % 4;
+      items[selectedIdx].panX = 0;
+      items[selectedIdx].panY = 0;
+      renderEditor();
+    };
+    fitCoverBtn.onclick = () => {
+      if (selectedIdx < 0) return;
+      const it = items[selectedIdx];
+      it.zoom = 1;
+      it.panX = 0;
+      it.panY = 0;
+      renderEditor();
+    };
+    fitContainBtn.onclick = () => {
+      if (selectedIdx < 0) return;
+      const it = items[selectedIdx];
+      const rotated = (it.rot % 2) === 1;
+      const rw = rotated ? it.img.height : it.img.width;
+      const rh = rotated ? it.img.width : it.img.height;
+      const coverScale = Math.max(screenW / rw, screenH / rh);
+      const containScale = Math.min(screenW / rw, screenH / rh);
+      it.zoom = Math.max(0.5, containScale / coverScale);
+      it.panX = 0;
+      it.panY = 0;
+      renderEditor();
+    };
+    resetEditBtn.onclick = () => {
+      if (selectedIdx < 0) return;
+      Object.assign(items[selectedIdx], { panX: 0, panY: 0, zoom: 1, rot: 0, bright: 100, contrast: 100 });
+      renderEditor();
+    };
+
+    connectBtn.onclick = connect;
+    disconnectBtn.onclick = disconnect;
+    saveOneBtn.onclick = () => uploadSelected(true, false);
+    saveAllBtn.onclick = () => uploadSelected(true, true);
+    previewOnlyBtn.onclick = () => uploadSelected(false, false);
+
+    applyCfgBtn.onclick = async () => {
+      const iv = Math.max(1, parseInt(intervalInput.value, 10) || 10);
+      const sh = shuffleCheck.checked ? 1 : 0;
+      await sendCmd(`CFG ${iv} ${sh}`);
+      const r = await readLine();
+      log(`Настройки сохранены (интервал ${iv}с, shuffle=${sh}): ${r}`);
+    };
+    refreshListBtn.onclick = () => refreshFrameList();
+    clearAllBtn.onclick = async () => {
+      await sendCmd("CLEAR");
+      const r = await readLine();
+      log("Очистка памяти: " + r);
+      await refreshFrameList();
+    };
+
+    fileInput.onchange = (e) => { addFiles(e.target.files); fileInput.value = ""; };
+    dropzone.ondragover = (e) => { e.preventDefault(); dropzone.classList.add("drag"); };
+    dropzone.ondragleave = () => dropzone.classList.remove("drag");
+    dropzone.ondrop = (e) => { e.preventDefault(); dropzone.classList.remove("drag"); addFiles(e.dataTransfer.files); };
+  </script>
+</body>
+</html>
