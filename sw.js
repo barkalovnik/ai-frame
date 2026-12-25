@@ -1,4 +1,4 @@
-const CACHE_NAME = "s3-frame-pwa-v2";
+const CACHE_NAME = "s3-frame-pwa-v8";
 const ASSETS = ["./", "./index.html", "./manifest.webmanifest", "./icon.svg"];
 
 self.addEventListener("install", (event) => {

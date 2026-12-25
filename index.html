@@ -21,6 +21,10 @@
       --warn: #f5a623;
     }
     * { box-sizing: border-box; }
+    html, body {
+      max-width: 100%;
+      overflow-x: hidden;
+    }
     body {
       margin: 0;
       min-height: 100vh;
@@ -34,6 +38,7 @@
     .app {
       width: 100%;
       max-width: 860px;
+      min-width: 0;
       display: flex;
       flex-direction: column;
       gap: 14px;
@@ -94,11 +99,20 @@
 
     .grid {
       display: grid;
-      grid-template-columns: 1fr 270px;
+      grid-template-columns: minmax(0, 1fr) 270px;
       gap: 14px;
     }
     @media (max-width: 720px) {
-      .grid { grid-template-columns: 1fr; }
+      body { padding: 10px 10px 24px; }
+      header { padding: 12px 14px; }
+      .grid { grid-template-columns: minmax(0, 1fr); }
+      .editor-box { order: -1; }
+      .card { padding: 14px 12px; }
+      .slider-row {
+        grid-template-columns: 76px minmax(0, 1fr) 38px;
+        gap: 6px;
+        font-size: 0.8rem;
+      }
     }
     .card {
       background: var(--card);
@@ -108,6 +122,7 @@
       display: flex;
       flex-direction: column;
       gap: 12px;
+      min-width: 0;
     }
     .card h2 {
       margin: 0;
@@ -141,13 +156,13 @@
     }
     .slider-row {
       display: grid;
-      grid-template-columns: 92px 1fr 42px;
+      grid-template-columns: 92px minmax(0, 1fr) 42px;
       align-items: center;
       gap: 8px;
       font-size: 0.83rem;
       color: var(--muted);
     }
-    .slider-row input[type="range"] { width: 100%; accent-color: var(--accent); }
+    .slider-row input[type="range"] { width: 100%; min-width: 0; accent-color: var(--accent); }
     .slider-row span.val { text-align: right; color: var(--text); font-variant-numeric: tabular-nums; }
 
     label.field {
@@ -308,6 +323,21 @@
           <span id="zoomVal" class="val">1.0×</span>
         </div>
         <div class="slider-row">
+          <span>Позиция X</span>
+          <input id="posXRange" type="range" min="-160" max="160" step="1" value="0" />
+          <span id="posXVal" class="val">0</span>
+        </div>
+        <div class="slider-row">
+          <span>Позиция Y</span>
+          <input id="posYRange" type="range" min="-160" max="160" step="1" value="0" />
+          <span id="posYVal" class="val">0</span>
+        </div>
+        <div class="slider-row">
+          <span>Поворот</span>
+          <input id="rotRange" type="range" min="-180" max="180" step="1" value="0" />
+          <span id="rotVal" class="val">0°</span>
+        </div>
+        <div class="slider-row">
           <span>Яркость</span>
           <input id="brightRange" type="range" min="50" max="170" step="2" value="100" />
           <span id="brightVal" class="val">100%</span>
@@ -320,9 +350,17 @@
 
         <div class="controls">
           <button id="rotateBtn" class="secondary sm" disabled>Повернуть 90°</button>
+          <button id="centerBtn" class="secondary sm" disabled>Центр</button>
           <button id="fitCoverBtn" class="secondary sm" disabled>Заполнить</button>
           <button id="fitContainBtn" class="secondary sm" disabled>Вписать</button>
           <button id="resetEditBtn" class="secondary sm" disabled>Сброс</button>
+        </div>
+
+        <div class="controls">
+          <label class="field">
+            <input id="flip180Check" type="checkbox" checked />
+            Переворот 180° при отправке
+          </label>
         </div>
 
         <div class="controls">
@@ -342,7 +380,7 @@
         </div>
         <canvas id="previewCanvas" width="128" height="160"></canvas>
         <div class="hint">Двигайте фото пальцем/мышкой, колесо — зум</div>
-        <div id="transferInfo" style="font-size: 0.8rem; color: var(--muted); text-align: center;">
+        <div id="transferInfo" style="font-size: 0.8rem; color: var(--muted); text-align: center; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
           Нет выбранного фото
         </div>
       </div>
@@ -411,17 +449,25 @@
     const queueCount = $("queueCount");
     const zoomRange = $("zoomRange");
     const zoomVal = $("zoomVal");
+    const posXRange = $("posXRange");
+    const posXVal = $("posXVal");
+    const posYRange = $("posYRange");
+    const posYVal = $("posYVal");
+    const rotRange = $("rotRange");
+    const rotVal = $("rotVal");
     const brightRange = $("brightRange");
     const brightVal = $("brightVal");
     const contrastRange = $("contrastRange");
     const contrastVal = $("contrastVal");
     const rotateBtn = $("rotateBtn");
+    const centerBtn = $("centerBtn");
     const fitCoverBtn = $("fitCoverBtn");
     const fitContainBtn = $("fitContainBtn");
     const resetEditBtn = $("resetEditBtn");
     const saveOneBtn = $("saveOneBtn");
     const saveAllBtn = $("saveAllBtn");
     const previewOnlyBtn = $("previewOnlyBtn");
+    const flip180Check = $("flip180Check");
     const progressBar = $("progressBar");
     const canvas = $("previewCanvas");
     const ctx = canvas.getContext("2d");
@@ -475,6 +521,7 @@
       connectBtn.disabled = connected || busy;
       disconnectBtn.disabled = !connected;
       rotateBtn.disabled = !hasSel || busy;
+      centerBtn.disabled = !hasSel || busy;
       fitCoverBtn.disabled = !hasSel || busy;
       fitContainBtn.disabled = !hasSel || busy;
       resetEditBtn.disabled = !hasSel || busy;
@@ -681,7 +728,7 @@
       if (selectedIdx < 0) return;
       const item = items[selectedIdx];
       const img = item.img;
-      const rotated = (item.rot % 2) === 1;
+      const rotated = (Math.abs(Math.round(item.angle / 90)) % 2) === 1;
       const rw = rotated ? img.height : img.width;
       const rh = rotated ? img.width : img.height;
       const baseScale = Math.max(screenW / rw, screenH / rh);
@@ -692,7 +739,7 @@
       ctx.fillRect(0, 0, screenW, screenH);
       ctx.filter = `brightness(${item.bright}%) contrast(${item.contrast}%)`;
       ctx.translate(screenW / 2 + item.panX, screenH / 2 + item.panY);
-      ctx.rotate((item.rot * Math.PI) / 2);
+      ctx.rotate((item.angle * Math.PI) / 180);
       ctx.scale(scale, scale);
       ctx.drawImage(img, -img.width / 2, -img.height / 2);
       ctx.restore();
@@ -700,21 +747,37 @@
 
       zoomRange.value = item.zoom;
       zoomVal.textContent = item.zoom.toFixed(2) + "×";
+      posXRange.value = Math.round(item.panX);
+      posXVal.textContent = Math.round(item.panX);
+      posYRange.value = Math.round(item.panY);
+      posYVal.textContent = Math.round(item.panY);
+      rotRange.value = Math.round(item.angle);
+      rotVal.textContent = Math.round(item.angle) + "°";
       brightRange.value = item.bright;
       brightVal.textContent = item.bright + "%";
       contrastRange.value = item.contrast;
       contrastVal.textContent = item.contrast + "%";
       transferInfo.textContent = item.file.name;
+      transferInfo.title = item.file.name;
     }
 
     function canvasToRGB565() {
       const rgba = ctx.getImageData(0, 0, screenW, screenH).data;
       const out = new Uint8Array(screenW * screenH * 2);
+      const flip180 = flip180Check.checked;
       let j = 0;
-      for (let i = 0; i < rgba.length; i += 4) {
-        const c = ((rgba[i] & 0xF8) << 8) | ((rgba[i + 1] & 0xFC) << 3) | (rgba[i + 2] >> 3);
-        out[j++] = c >> 8;
-        out[j++] = c & 0xFF;
+      if (flip180) {
+        for (let i = rgba.length - 4; i >= 0; i -= 4) {
+          const c = ((rgba[i] & 0xF8) << 8) | ((rgba[i + 1] & 0xFC) << 3) | (rgba[i + 2] >> 3);
+          out[j++] = c >> 8;
+          out[j++] = c & 0xFF;
+        }
+      } else {
+        for (let i = 0; i < rgba.length; i += 4) {
+          const c = ((rgba[i] & 0xF8) << 8) | ((rgba[i + 1] & 0xFC) << 3) | (rgba[i + 2] >> 3);
+          out[j++] = c >> 8;
+          out[j++] = c & 0xFF;
+        }
       }
       return out;
     }
@@ -792,7 +855,7 @@
       const added = Array.from(fileList).filter((f) => f.type.startsWith("image/"));
       for (const file of added) {
         const img = await loadImage(file);
-        items.push({ file, img, panX: 0, panY: 0, zoom: 1, rot: 0, bright: 100, contrast: 100 });
+        items.push({ file, img, panX: 0, panY: 0, zoom: 1, angle: 0, bright: 100, contrast: 100 });
       }
       queueCount.textContent = `${items.length} выбрано`;
       renderThumbs();
@@ -857,6 +920,27 @@
       items[selectedIdx].zoom = parseFloat(zoomRange.value);
       renderEditor();
     };
+    posXRange.oninput = () => {
+      if (selectedIdx < 0) return;
+      items[selectedIdx].panX = parseInt(posXRange.value, 10);
+      renderEditor();
+    };
+    posYRange.oninput = () => {
+      if (selectedIdx < 0) return;
+      items[selectedIdx].panY = parseInt(posYRange.value, 10);
+      renderEditor();
+    };
+    rotRange.oninput = () => {
+      if (selectedIdx < 0) return;
+      items[selectedIdx].angle = parseInt(rotRange.value, 10);
+      renderEditor();
+    };
+    centerBtn.onclick = () => {
+      if (selectedIdx < 0) return;
+      items[selectedIdx].panX = 0;
+      items[selectedIdx].panY = 0;
+      renderEditor();
+    };
     brightRange.oninput = () => {
       if (selectedIdx < 0) return;
       items[selectedIdx].bright = parseInt(brightRange.value, 10);
@@ -869,7 +953,9 @@
     };
     rotateBtn.onclick = () => {
       if (selectedIdx < 0) return;
-      items[selectedIdx].rot = (items[selectedIdx].rot + 1) % 4;
+      let a = items[selectedIdx].angle + 90;
+      if (a > 180) a -= 360;
+      items[selectedIdx].angle = a;
       items[selectedIdx].panX = 0;
       items[selectedIdx].panY = 0;
       renderEditor();
@@ -885,7 +971,7 @@
     fitContainBtn.onclick = () => {
       if (selectedIdx < 0) return;
       const it = items[selectedIdx];
-      const rotated = (it.rot % 2) === 1;
+      const rotated = (Math.abs(Math.round(it.angle / 90)) % 2) === 1;
       const rw = rotated ? it.img.height : it.img.width;
       const rh = rotated ? it.img.width : it.img.height;
       const coverScale = Math.max(screenW / rw, screenH / rh);
@@ -897,7 +983,7 @@
     };
     resetEditBtn.onclick = () => {
       if (selectedIdx < 0) return;
-      Object.assign(items[selectedIdx], { panX: 0, panY: 0, zoom: 1, rot: 0, bright: 100, contrast: 100 });
+      Object.assign(items[selectedIdx], { panX: 0, panY: 0, zoom: 1, angle: 0, bright: 100, contrast: 100 });
       renderEditor();
     };
 
